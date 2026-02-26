@@ -1,0 +1,208 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// --- Enums ---
+
+enum IssueStatus {
+  DRAFT
+  PUBLISHED
+  SUPERSEDED
+}
+
+enum SourceQuality {
+  PRIMARY
+  REPUTABLE_SECONDARY
+  SECONDARY
+}
+
+enum DealStage {
+  SEED
+  SERIES_A
+  SERIES_B
+  SERIES_C
+  LATE_STAGE
+  GROWTH
+}
+
+enum TrendCategory {
+  MODEL_RELEASE
+  PRODUCT_LAUNCH
+  RESEARCH
+  INFRASTRUCTURE
+  POLICY
+  PARTNERSHIP
+  OTHER
+}
+
+enum KnownUnknown {
+  KNOWN
+  UNKNOWN
+}
+
+enum ListType {
+  INDEX
+  SAAS_TOP10
+}
+
+enum ReturnWindow {
+  YTD
+  ONE_YEAR
+  ONE_MONTH
+  ONE_WEEK
+}
+
+// --- Models ---
+
+model Issue {
+  id             String      @id @default(cuid())
+  slug           String      // yyyy-mm-dd (week-ending Sunday)
+  title          String      @default("")
+  status         IssueStatus @default(DRAFT)
+  revision       Int         @default(1)
+  headline       String      @default("")
+  keyTakeaways   String[]    @map("key_takeaways")
+  introMarkets   String      @default("") @map("intro_markets")
+  introDeals     String      @default("") @map("intro_deals")
+  introTrends    String      @default("") @map("intro_trends")
+  weekStart      DateTime    @map("week_start")
+  weekEnd        DateTime    @map("week_end")
+  publishedAt    DateTime?   @map("published_at")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  vcDeals        VcDeal[]
+  acquisitions   Acquisition[]
+  trendItems     TechTrendItem[]
+  snapshots      IssueSnapshot[]
+
+  @@unique([slug, revision])
+  @@map("issues")
+}
+
+model IssueSnapshot {
+  id           String   @id @default(cuid())
+  issueId      String   @map("issue_id")
+  revision     Int
+  snapshotJson Json     @map("snapshot_json")
+  publishedAt  DateTime @default(now()) @map("published_at")
+
+  issue Issue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+  @@unique([issueId, revision])
+  @@map("issue_snapshots")
+}
+
+model VcDeal {
+  id                   String    @id @default(cuid())
+  issueId              String    @map("issue_id")
+  company              String
+  roundSize            String?   @map("round_size")
+  postMoneyValuation   String?   @map("post_money_valuation")
+  keyInvestors         String[]  @map("key_investors")
+  date                 DateTime
+  sectorTags           String[]  @map("sector_tags")
+  stage                DealStage?
+  geo                  String?
+  isTopDeal            Boolean   @default(false) @map("is_top_deal")
+  commentary           String?
+  sortOrder            Int       @default(0) @map("sort_order")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  issue   Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  sources Source[]
+
+  @@map("vc_deals")
+}
+
+model Acquisition {
+  id             String   @id @default(cuid())
+  issueId        String   @map("issue_id")
+  acquirer       String
+  target         String
+  dealValue      String?  @map("deal_value")
+  date           DateTime
+  rationaleTags  String[] @map("rationale_tags")
+  commentary     String?
+  isTopDeal      Boolean  @default(false) @map("is_top_deal")
+  sortOrder      Int      @default(0) @map("sort_order")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  issue   Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  sources Source[]
+
+  @@map("acquisitions")
+}
+
+model TechTrendItem {
+  id            String        @id @default(cuid())
+  issueId       String        @map("issue_id")
+  title         String
+  org           String
+  category      TrendCategory
+  commentary    String        @default("")
+  knownUnknown  KnownUnknown  @default(KNOWN) @map("known_unknown")
+  sortOrder     Int           @default(0) @map("sort_order")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  issue   Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  sources Source[]
+
+  @@map("tech_trend_items")
+}
+
+model Source {
+  id              String        @id @default(cuid())
+  url             String
+  label           String?
+  quality         SourceQuality @default(SECONDARY)
+  vcDealId        String?       @map("vc_deal_id")
+  acquisitionId   String?       @map("acquisition_id")
+  trendItemId     String?       @map("trend_item_id")
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  vcDeal     VcDeal?        @relation(fields: [vcDealId], references: [id], onDelete: Cascade)
+  acquisition Acquisition?  @relation(fields: [acquisitionId], references: [id], onDelete: Cascade)
+  trendItem  TechTrendItem? @relation(fields: [trendItemId], references: [id], onDelete: Cascade)
+
+  @@map("sources")
+}
+
+model MarketPrice {
+  id     String   @id @default(cuid())
+  symbol String
+  date   DateTime
+  close  Float
+
+  @@unique([symbol, date])
+  @@map("market_prices")
+}
+
+model MarketReturn {
+  id        String       @id @default(cuid())
+  symbol    String
+  window    ReturnWindow
+  returnPct Float        @map("return_pct")
+  asOfDate  DateTime     @map("as_of_date")
+
+  @@unique([symbol, window, asOfDate])
+  @@map("market_returns")
+}
+
+model CompanyUniverse {
+  id       String   @id @default(cuid())
+  symbol   String   @unique
+  name     String
+  listType ListType @map("list_type")
+  isActive Boolean  @default(true) @map("is_active")
+
+  @@map("company_universe")
+}
